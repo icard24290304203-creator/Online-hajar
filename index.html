@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="gu">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Attendance Magic - PM SHRI Lamba Kanya Shala</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Hind+Vadodara:wght@400;700&display=swap');
+
+        body {
+            margin: 0; padding: 0;
+            font-family: 'Hind Vadodara', sans-serif, Arial;
+            background: linear-gradient(135deg, #0f2027, #203a43, #2c5364);
+            overflow: hidden;
+            display: flex; flex-direction: column; height: 100vh;
+            color: white;
+        }
+
+        header {
+            background: rgba(255, 255, 255, 0.95); padding: 10px 40px;
+            display: flex; justify-content: space-between; align-items: center;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3); z-index: 100; color: #333;
+        }
+
+        .header-center h1 { margin: 0; color: #d32f2f; font-size: 28px; font-weight: 700; }
+        .logo-container { display: flex; flex-direction: column; align-items: center; min-width: 120px; }
+        .logo-img { width: 100px; height: 100px; object-fit: contain; }
+        
+        .upload-btn { display: none; font-size: 11px; background: #f0f0f0; padding: 4px 8px; cursor: pointer; border: 1px solid #bbb; margin-top: 5px; color: black; border-radius: 4px; }
+        .edit-active .upload-btn { display: block; }
+
+        .nav-bar {
+            background: rgba(0, 0, 0, 0.6); padding: 8px 20px;
+            display: flex; justify-content: space-between; align-items: center;
+            backdrop-filter: blur(10px); z-index: 100;
+        }
+
+        .nav-group { display: flex; gap: 10px; align-items: center; }
+        .stat-item { padding: 6px 12px; border-radius: 8px; font-weight: bold; font-size: 14px; border: 1px solid rgba(255,255,255,0.2); }
+        .total { background: #455a64; } .present { background: #2e7d32; } .absent { background: #c62828; }
+        .mdm { background: #ff9800; display: flex; align-items: center; gap: 5px; }
+        .mdm input { width: 45px; border: none; border-radius: 4px; padding: 2px; text-align: center; font-weight: bold; }
+
+        button { padding: 8px 15px; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; font-family: inherit; font-size: 13px; transition: 0.2s; }
+        .btn-undo { background: #ff9800; color: white; }
+        .btn-reset { background: #03a9f4; color: white; }
+        .btn-add { background: #4caf50; color: white; }
+        .btn-edit-mode { background: #fbc02d; color: black; }
+        .btn-download { background: #9c27b0; color: white; }
+        .btn-close { background: #f44336; color: white; }
+
+        #main-container {
+            flex-grow: 1; display: grid;
+            /* 12 કોલમ સેટ કરી છે જેથી 48 ફોટા માટે 4 લાઇન દેખાય */
+            grid-template-columns: repeat(12, 1fr);
+            padding: 10px; gap: 8px; overflow-y: auto; align-content: start;
+        }
+
+        .student-item {
+            position: relative; width: 100%;
+            display: flex; flex-direction: column; align-items: center;
+            justify-content: center; cursor: pointer; transition: all 0.4s ease;
+        }
+
+        .student-photo-wrap {
+            width: 80%; aspect-ratio: 1/1;
+            position: relative; display: flex; justify-content: center; align-items: center;
+        }
+
+        .student-item img {
+            width: 100%; height: 100%; object-fit: cover;
+            border: 2px solid white; box-shadow: 0 5px 15px rgba(0,0,0,0.4);
+            z-index: 2;
+        }
+
+        .name-container {
+            display: flex; align-items: center; justify-content: center;
+            gap: 3px; margin-top: 3px; width: 100%;
+        }
+
+        .roll-no-small {
+            background: gold; color: black; border-radius: 50%; 
+            min-width: 18px; height: 18px; font-size: 10px; 
+            display: flex; justify-content: center; align-items: center; 
+            font-weight: 900; border: 1px solid white;
+        }
+
+        .student-item span {
+            color: white; font-weight: bold; font-size: 11px;
+            text-shadow: 1px 1px 2px black;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+
+        .edit-controls { display: none; margin-top: 5px; gap: 5px; z-index: 10; }
+        .edit-active .edit-controls { display: flex; }
+
+        canvas#magicCanvas { position: fixed; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 999; }
+
+        #congrats-overlay {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: radial-gradient(circle, rgba(0,0,0,0.75) 0%, rgba(0,0,0,0.98) 100%);
+            z-index: 2000; flex-direction: column; justify-content: center; align-items: center;
+        }
+
+        .exit-anim { transform: scale(0) rotate(720deg) !important; opacity: 0 !important; transition: 0.8s all ease-in; }
+
+        #modal, #wa-modal {
+            display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            background: white; padding: 25px; box-shadow: 0 0 100px rgba(0,0,0,0.6);
+            z-index: 2500; border-radius: 20px; width: 380px; text-align: center; color: #333;
+        }
+        
+        input { padding: 10px; border: 1px solid #ddd; border-radius: 8px; }
+
+        .floating-student {
+            position: fixed; z-index: 2001; pointer-events: none;
+            display: flex; flex-direction: column; align-items: center;
+            animation: floatToTop linear forwards;
+        }
+        .floating-student img {
+            width: 140px; height: 140px; object-fit: cover;
+            border: 5px solid white; border-radius: 20px;
+            box-shadow: 0 0 20px rgba(255,255,255,0.5);
+        }
+        .floating-student .name-tag {
+            background: gold; color: black; padding: 3px 12px;
+            border-radius: 8px; margin-top: 8px; font-weight: bold; font-size: 16px;
+        }
+
+        @keyframes floatToTop {
+            0% { transform: translateY(110vh) scale(0.5) rotate(0deg); opacity: 0; }
+            10% { opacity: 1; transform: translateY(100vh) scale(1) rotate(0deg); }
+            90% { opacity: 1; }
+            100% { transform: translateY(-150vh) scale(1.2) rotate(360deg); opacity: 0; }
+        }
+    </style>
+</head>
+<body id="main-body">
+
+<canvas id="magicCanvas"></canvas>
+
+<div id="congrats-overlay">
+    <div id="floating-area" style="position: absolute; top:0; left:0; width:100%; height:100%; overflow:hidden;"></div>
+    <div style="z-index: 2005; text-align: center;">
+        <h2 style="font-size: 75px; color: #fff; text-shadow: 0 0 30px #ffeb3b; margin: 0;">🎉 ભવ્ય સફળતા 🎉</h2>
+        <h1 style="color: #4caf50; font-size: 55px; margin: 15px;">૧૦૦% હાજરી - પીએમ શ્રી લાંબા કન્યા શાળા ✅</h1>
+        <button onclick="stopCelebration()" style="margin-top:50px; background:white; color:black; font-size:26px; padding:18px 70px; border-radius: 60px; box-shadow: 0 5px 25px gold; font-weight: bold; cursor: pointer;">શરૂ કરો ✍️</button>
+    </div>
+</div>
+
+<header id="app-header">
+    <div class="logo-container">
+        <img id="logo-left-img" src="" alt="Logo" class="logo-img">
+        <label class="upload-btn">લોગો બદલો <input type="file" hidden onchange="uploadLogo(this, 'left')"></label>
+    </div>
+    <div class="header-center">
+        <h1>પીએમ શ્રી લાંબા કન્યા શાળા - હું હાજર છું</h1>
+        <div style="font-size: 16px; font-weight: bold; color: #444;">
+            <span id="display-date"></span> | ધોરણ: <span id="edit-std" onclick="changeStd()" style="cursor:pointer; text-decoration:underline;">૭</span>
+        </div>
+    </div>
+    <div class="logo-container">
+        <img id="logo-right-img" src="" alt="Logo" class="logo-img">
+        <label class="upload-btn">લોગો બદલો <input type="file" hidden onchange="uploadLogo(this, 'right')"></label>
+    </div>
+</header>
+
+<div class="nav-bar">
+    <div class="nav-group">
+        <div class="stat-item total">કુલ: <span id="count-total">0</span></div>
+        <div class="stat-item present">હાજર: <span id="count-present">0</span></div>
+        <div class="stat-item absent">ગેરહાજર: <span id="count-absent">0</span></div>
+        <div class="stat-item mdm">MDM: <input type="number" id="mdm-val" value="0"></div>
+    </div>
+    <div class="nav-group">
+        <button class="btn-undo" onclick="undoPop()">ભૂલ સુધારો</button>
+        <button class="btn-reset" onclick="resetAttendance()">રીસેટ</button>
+        <button class="btn-add" onclick="showModal()">નવો વિદ્યાર્થી</button>
+        <button class="btn-edit-mode" id="toggleEditBtn" onclick="toggleEditMode()">Edit Mode: OFF</button>
+        <button class="btn-download" onclick="downloadNewFile()">સેવ કરો</button>
+        <button class="btn-close" onclick="openWAMenu()">પૂર્ણ</button>
+    </div>
+</div>
+
+<div id="main-container"></div>
+
+<div id="modal">
+    <h3 id="modal-title">નવો વિદ્યાર્થી ઉમેરો</h3>
+    <input type="hidden" id="edit-id">
+    <input type="number" id="stdRoll" placeholder="રોલ નંબર" style="width:90%; margin-bottom:10px;">
+    <input type="text" id="stdName" placeholder="નામ લખો" style="width:90%; margin-bottom:10px;">
+    <div id="photo-preview-container" style="margin-bottom: 10px; display:none;">
+        <img id="edit-photo-preview" src="" style="width:50px; height:50px; border-radius:50%;">
+        <p style="font-size:10px;">નવો ફોટો રાખવો હોય તો જ પસંદ કરો</p>
+    </div>
+    <input type="file" id="stdPhoto" accept="image/*" style="margin-bottom:15px;"><br>
+    <button id="save-btn" onclick="addStudent()" class="btn-add" style="width:100%">સેવ કરો</button><br><br>
+    <button onclick="hideModal()" style="width:100%; background:#ddd;">બંધ કરો</button>
+</div>
+
+<div id="wa-modal">
+    <h3>WhatsApp રિપોર્ટ</h3>
+    <div id="wa-list"></div><br>
+    <button onclick="closeWAMenu()" style="width:100%; background:#ddd;">બંધ કરો</button>
+</div>
+
+<audio id="pop-sound" src="https://assets.mixkit.co/active_storage/sfx/2571/2571-preview.mp3" preload="auto"></audio>
+<audio id="victory-sound" src="https://assets.mixkit.co/active_storage/sfx/1435/1435-preview.mp3" preload="auto"></audio>
+
+<script id="dynamic-script">
+    // --- ડેટા સ્ટોરેજ
+    let studentData = []; 
+    let currentStd = "૭";
+    let poppedStack = [];
+    let logoLeft = "";
+    let logoRight = "";
+    // -------------------------------------------
+
+    let isEditMode = false;
+    const colors = ['#FF5252', '#FF4081', '#E040FB', '#7C4DFF', '#536DFE', '#448AFF', '#40C4FF', '#18FFFF', '#64FFDA', '#69F0AE', '#B2FF59', '#EEFF41', '#FFFF00', '#FFD740', '#FFAB40', '#FF6E40'];
+    
+    const allEmojis = [
+        '🌸','🦋','🥰','🦚','💛','🎈','🍀','🍎','🌺','🍁','🏆','🍦','🪷','🍇','🦉','🍭','☀️','✨','🪁','🦜','🦁','🦄','👑','👹','🍓','⚽','💖','🍂','🤎','🍉','🥇','🍬','🍍','🌻','🌹','🍫','💕','🥰','🧸','💝','🐞','🧚','🐬','🐳','🌞','🌈','🍓','🍊','🍋','🍒','🍩','🧁','🍪','🍰','🍦','🍧','🍿','🥨','🥐','🥯','🥑','🥕','🌽','🍇','🍉','🍐','🍏','🥝','🍄','🥦','🥨','🥖','🥞','🥨','🍳','🥓','🍕','🍟','🍔','🥪','🧆','🌮','🌯','🍜','🍝','🍲','🍛','🍣','🍱','🥟','🍘','🍙','🍚','🍥','🍢','🍡','🍧','🍨','🧁','🥧','🍦','🍮','🍫','🍬','🍭','🍼','🥤','🍵','☕','🍼','🍷','🥂','🍺','🍹','🧉','🧊','🥤','🧃','🥛','🍯','🧁','🥞','🧇','🥨','🥐','🥯','🥑','🥕','🌽','🥦','🌶️','🥬','🥒','🥔','🍠','🥨','🥐','🥯','🍳','🧀','🥞','🧇','🥓'
+    ];
+
+    const shapes = ['20%', '50%', '15% 15% 50% 50%', '50% 50% 15% 15%', '10px 60px 10px 60px', '60px 10px 60px 10px', '30px'];
+
+    const canvas = document.getElementById('magicCanvas');
+    const ctx = canvas.getContext('2d');
+    let particles = [];
+    let fireworks = [];
+    let animationFrame;
+    let isCelebrating = false;
+
+    window.onload = function() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        document.getElementById('display-date').innerText = "તારીખ: " + new Date().toLocaleDateString('gu-IN');
+        if(logoLeft) document.getElementById('logo-left-img').src = logoLeft;
+        if(logoRight) document.getElementById('logo-right-img').src = logoRight;
+        renderItems();
+    };
+
+    function createParticles(emoji) {
+        for (let i = 0; i < 25; i++) {
+            particles.push({
+                x: Math.random() * canvas.width,
+                y: -50 - Math.random() * 200,
+                size: 20 + Math.random() * 30,
+                speed: 3 + Math.random() * 4,
+                rotation: Math.random() * 360,
+                spin: Math.random() * 4 - 2,
+                text: emoji,
+                type: 'emoji'
+            });
+        }
+    }
+
+    function createCelebration() {
+        for(let i=0; i<40; i++) {
+            particles.push({
+                x: Math.random() * canvas.width,
+                y: Math.random() * canvas.height - canvas.height,
+                size: 5 + Math.random() * 12,
+                speed: 2 + Math.random() * 5,
+                rotation: Math.random() * 360,
+                spin: Math.random() * 10 - 5,
+                color: colors[Math.floor(Math.random() * colors.length)],
+                type: 'confetti'
+            });
+        }
+    }
+
+    function createFirework() {
+        const x = Math.random() * canvas.width;
+        const y = Math.random() * (canvas.height / 2);
+        const color = colors[Math.floor(Math.random() * colors.length)];
+        for(let i=0; i<60; i++) {
+            fireworks.push({
+                x: x, y: y,
+                vx: (Math.random() - 0.5) * 18,
+                vy: (Math.random() - 0.5) * 18,
+                life: 100, color: color
+            });
+        }
+    }
+
+    function animate() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        
+        particles.forEach((p, index) => {
+            p.y += p.speed;
+            p.rotation += p.spin;
+            ctx.save();
+            ctx.translate(p.x, p.y);
+            ctx.rotate(p.rotation * Math.PI / 180);
+            if(p.type === 'emoji') {
+                ctx.font = `${p.size}px Arial`; ctx.textAlign = 'center';
+                ctx.fillText(p.text, 0, 0);
+            } else {
+                ctx.fillStyle = p.color; ctx.fillRect(-p.size/2, -p.size/2, p.size, p.size);
+            }
+            ctx.restore();
+            if (p.y > canvas.height + 200 || p.y < -300) particles.splice(index, 1);
+        });
+
+        fireworks.forEach((f, index) => {
+            f.x += f.vx; f.y += f.vy; f.life -= 1.2;
+            f.vy += 0.12;
+            ctx.beginPath(); ctx.arc(f.x, f.y, 4, 0, Math.PI*2);
+            ctx.fillStyle = f.color; ctx.globalAlpha = f.life / 100; ctx.fill();
+            ctx.globalAlpha = 1;
+            if(f.life <= 0) fireworks.splice(index, 1);
+        });
+
+        if(particles.length > 0 || fireworks.length > 0 || isCelebrating) {
+            animationFrame = requestAnimationFrame(animate);
+        }
+    }
+
+    function renderItems() {
+        const container = document.getElementById('main-container');
+        container.innerHTML = "";
+        studentData.sort((a, b) => a.rollNo - b.rollNo);
+        const active = studentData.filter(s => !poppedStack.includes(s.id));
+        const today = new Date().getDate();
+
+        active.forEach((student) => {
+            const colorIdx = student.rollNo % colors.length;
+            const shapeIdx = student.rollNo % shapes.length;
+            const emojiIdx = (student.rollNo + today) % allEmojis.length;
+            const currentEmoji = allEmojis[emojiIdx];
+
+            const div = document.createElement('div');
+            div.className = 'student-item';
+            div.innerHTML = `
+                <div class="student-photo-wrap">
+                    <img src="${student.photo}" style="border-radius: ${shapes[shapeIdx]}; border-color: ${colors[colorIdx]};">
+                </div>
+                <div class="name-container">
+                    <div class="roll-no-small">${student.rollNo}</div>
+                    <span>${student.name}</span>
+                </div>
+                <div class="edit-controls">
+                    <button style="background:#2196F3; color:white; padding:4px 8px; font-size:10px;" onclick="editStudent(event, ${student.id})">Edit</button>
+                    <button style="background:#f44336; color:white; padding:4px 8px; font-size:10px;" onclick="deleteStudent(event, ${student.id})">Del</button>
+                </div>
+            `;
+
+            div.onclick = () => {
+                if (isEditMode) return;
+                try { document.getElementById('pop-sound').play(); } catch(e){}
+                div.classList.add('exit-anim');
+                createParticles(currentEmoji);
+                if(!animationFrame) animate();
+                setTimeout(() => {
+                    poppedStack.push(student.id);
+                    renderItems();
+                    checkAllPresent();
+                }, 800);
+            };
+            container.appendChild(div);
+        });
+        updateStats();
+    }
+
+    function checkAllPresent() {
+        if(poppedStack.length === studentData.length && studentData.length > 0) {
+            isCelebrating = true;
+            document.getElementById('congrats-overlay').style.display = 'flex';
+            try { document.getElementById('victory-sound').play(); } catch(e){}
+            
+            const area = document.getElementById('floating-area');
+            area.innerHTML = "";
+            
+            studentData.forEach((s, index) => {
+                const floatDiv = document.createElement('div');
+                floatDiv.className = 'floating-student';
+                floatDiv.style.left = (Math.random() * 85 + 5) + "%";
+                floatDiv.style.animationDuration = (6 + Math.random() * 6) + "s";
+                floatDiv.style.animationDelay = (index * 0.4) + "s";
+                floatDiv.style.animationIterationCount = "infinite";
+                floatDiv.innerHTML = `
+                    <img src="${s.photo}">
+                    <div class="name-tag">${s.name}</div>
+                `;
+                area.appendChild(floatDiv);
+            });
+
+            const festInterval = setInterval(() => {
+                if(!isCelebrating) { clearInterval(festInterval); return; }
+                createCelebration();
+                if(Math.random() > 0.6) createFirework();
+            }, 350);
+            
+            animate();
+        }
+    }
+
+    function stopCelebration() {
+        isCelebrating = false;
+        document.getElementById('congrats-overlay').style.display = 'none';
+        document.getElementById('floating-area').innerHTML = "";
+        particles = []; fireworks = [];
+    }
+
+    function toggleEditMode() {
+        isEditMode = !isEditMode;
+        document.body.classList.toggle('edit-active', isEditMode);
+        document.getElementById('toggleEditBtn').innerText = isEditMode ? "Edit Mode: ON" : "Edit Mode: OFF";
+    }
+
+    function compressImage(base64Str, callback) {
+        const img = new Image();
+        img.src = base64Str;
+        img.onload = () => {
+            const canvas = document.createElement('canvas');
+            const MAX_WIDTH = 200;
+            const scaleSize = MAX_WIDTH / img.width;
+            canvas.width = MAX_WIDTH; canvas.height = img.height * scaleSize;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            callback(canvas.toDataURL('image/jpeg', 0.8));
+        };
+    }
+
+    function uploadLogo(input, side) {
+        const file = input.files[0];
+        if (file) {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                compressImage(e.target.result, (compressed) => {
+                    if (side === 'left') { logoLeft = compressed; document.getElementById('logo-left-img').src = logoLeft; }
+                    else { logoRight = compressed; document.getElementById('logo-right-img').src = logoRight; }
+                });
+            };
+            reader.readAsDataURL(file);
+        }
+    }
+
+    function showModal() {
+        document.getElementById('modal-title').innerText = "નવો વિદ્યાર્થી ઉમેરો";
+        document.getElementById('edit-id').value = "";
+        document.getElementById('stdRoll').value = "";
+        document.getElementById('stdName').value = "";
+        document.getElementById('photo-preview-container').style.display = "none";
+        document.getElementById('save-btn').onclick = addStudent;
+        document.getElementById('modal').style.display = 'block';
+    }
+
+    function hideModal() { document.getElementById('modal').style.display = 'none'; }
+
+    function addStudent() {
+        const roll = document.getElementById('stdRoll').value;
+        const name = document.getElementById('stdName').value;
+        const fileInput = document.getElementById('stdPhoto');
+        if (roll && name && fileInput.files[0]) {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                compressImage(e.target.result, (compressed) => {
+                    studentData.push({ id: Date.now(), rollNo: parseInt(roll), name: name, photo: compressed });
+                    renderItems(); hideModal();
+                });
+            };
+            reader.readAsDataURL(fileInput.files[0]);
+        }
+    }
+
+    function editStudent(e, id) {
+        e.stopPropagation();
+        const student = studentData.find(s => s.id === id);
+        if(!student) return;
+        document.getElementById('modal-title').innerText = "વિદ્યાર્થી સુધારો";
+        document.getElementById('edit-id').value = student.id;
+        document.getElementById('stdRoll').value = student.rollNo;
+        document.getElementById('stdName').value = student.name;
+        document.getElementById('edit-photo-preview').src = student.photo;
+        document.getElementById('photo-preview-container').style.display = "block";
+        document.getElementById('save-btn').onclick = updateStudent;
+        document.getElementById('modal').style.display = 'block';
+    }
+
+    function updateStudent() {
+        const id = parseInt(document.getElementById('edit-id').value);
+        const roll = document.getElementById('stdRoll').value;
+        const name = document.getElementById('stdName').value;
+        const fileInput = document.getElementById('stdPhoto');
+        const index = studentData.findIndex(s => s.id === id);
+        if(index === -1) return;
+        studentData[index].rollNo = parseInt(roll);
+        studentData[index].name = name;
+        if(fileInput.files[0]) {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                compressImage(e.target.result, (compressed) => {
+                    studentData[index].photo = compressed;
+                    renderItems(); hideModal();
+                });
+            };
+            reader.readAsDataURL(fileInput.files[0]);
+        } else {
+            renderItems(); hideModal();
+        }
+    }
+
+    function deleteStudent(e, id) {
+        e.stopPropagation();
+        if(confirm("ખરેખર કાઢી નાખવો છે?")) {
+            studentData = studentData.filter(s => s.id !== id);
+            renderItems();
+        }
+    }
+
+    function updateStats() {
+        const total = studentData.length;
+        const present = poppedStack.length;
+        document.getElementById('count-total').innerText = total;
+        document.getElementById('count-present').innerText = present;
+        document.getElementById('count-absent').innerText = total - present;
+        document.getElementById('mdm-val').value = present;
+    }
+
+    function undoPop() { poppedStack.pop(); renderItems(); }
+    function resetAttendance() { if(confirm("રીસેટ કરવું છે?")) { poppedStack = []; renderItems(); } }
+    function changeStd() { let s = prompt("ધોરણ બદલો:", currentStd); if(s) { currentStd = s; document.getElementById('edit-std').innerText = s; renderItems(); } }
+
+    function openWAMenu() {
+        const absent = studentData.filter(s => !poppedStack.includes(s.id)).map(s => s.name);
+        const mdmVal = document.getElementById('mdm-val').value;
+        let msg = `🚩 *પીએમ શ્રી લાંબા કન્યા શાળા* 🚩\n📅 તારીખ: ${new Date().toLocaleDateString('gu-IN')}\n📖 ધોરણ: ${currentStd}\n📊 હાજર: ${poppedStack.length} | MDM: ${mdmVal}\n\n❌ *ગેરહાજર:* \n`;
+        absent.length > 0 ? absent.forEach((n, i) => msg += `${i + 1}. ${n}\n`) : msg += "બધા હાજર છે! ✅";
+        const nums = ["9909444322", "9824041907", "9825504322"];
+        let html = "";
+        nums.forEach(n => { html += `<a href="https://wa.me/91${n}?text=${encodeURIComponent(msg)}" target="_blank" style="display:block; background:#25d366; color:white; padding:10px; margin:5px; border-radius:10px; text-decoration:none; font-weight:bold;">WhatsApp: ${n}</a>`; });
+        document.getElementById('wa-list').innerHTML = html;
+        document.getElementById('wa-modal').style.display = 'block';
+    }
+
+    function closeWAMenu() { document.getElementById('wa-modal').style.display = 'none'; }
+
+    function downloadNewFile() {
+        const dataTemplate = `\n    let studentData = ${JSON.stringify(studentData)}; \n    let currentStd = "${currentStd}";\n    let poppedStack = [];\n    let logoLeft = "${logoLeft}";\n    let logoRight = "${logoRight}";`;
+        let fullHTML = document.documentElement.outerHTML;
+        const updatedHTML = fullHTML.replace(/\/\/ --- ડેટા સ્ટોરેજ[\s\S]*?\/\/ -------------------------------------------/, `// --- ડેટા સ્ટોરેજ${dataTemplate}\n    // -------------------------------------------`);
+        const blob = new Blob([updatedHTML], { type: "text/html" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = "Attendance_48_Grid.html";
+        a.click();
+    }
+</script>
+</body>
+</html>
